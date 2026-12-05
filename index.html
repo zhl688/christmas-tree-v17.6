@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>星光圣诞树 · christmas-tree-v17.6</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #030014; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #e9e4ff; }
+  #scene { position: fixed; inset: 0; display: block; cursor: pointer; }
+  .ui { position: fixed; left: 0; right: 0; text-align: center; pointer-events: none; z-index: 2; }
+  .ui.top { top: max(22px, env(safe-area-inset-top)); }
+  .ui h1 {
+    font-size: clamp(22px, 4.5vw, 40px); font-weight: 700; letter-spacing: .35em; text-indent: .35em;
+    background: linear-gradient(90deg, #c4b5fd, #93c5fd 35%, #fde68a 70%, #c4b5fd);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 14px rgba(167,139,250,.45));
+  }
+  .ui p { margin-top: 8px; font-size: clamp(11px, 2vw, 14px); letter-spacing: .3em; text-indent: .3em; color: rgba(216,207,255,.72); }
+  .ui.bottom { bottom: max(20px, env(safe-area-inset-bottom)); }
+  #replay {
+    pointer-events: auto; cursor: pointer;
+    padding: 9px 26px; border-radius: 999px;
+    border: 1px solid rgba(253,230,138,.55); color: #fde68a;
+    background: rgba(30,16,80,.35); backdrop-filter: blur(6px);
+    font-size: 14px; letter-spacing: .25em; text-indent: .25em;
+    transition: all .25s ease;
+  }
+  #replay:hover { background: rgba(253,230,138,.16); box-shadow: 0 0 22px rgba(253,230,138,.35); }
+  .ver { margin-top: 10px; font-size: 11px; letter-spacing: .2em; color: rgba(180,170,230,.45); }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="ui top">
+  <h1>星光圣诞树</h1>
+  <p>紫 蓝 金 流 光 粒 子</p>
+</div>
+<div class="ui bottom">
+  <button id="replay" type="button">重播汇聚</button>
+  <div class="ver">christmas-tree-v17.6</div>
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  let W = 0, H = 0, CX = 0, groundY = 0, treeH = 0;
+
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight; CX = W / 2;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    groundY = H * 0.86; treeH = Math.min(H * 0.62, W * 0.95);
+    buildTreeTargets();
+  }
+
+  // ---------- color sprites (fast glow dots) ----------
+  const PALETTE = [
+    { c: '#a78bfa', w: 0.30 },  // purple
+    { c: '#818cf8', w: 0.20 },  // indigo
+    { c: '#60a5fa', w: 0.22 },  // blue
+    { c: '#38bdf8', w: 0.10 },  // sky
+    { c: '#fbbf24', w: 0.12 },  // gold
+    { c: '#fde68a', w: 0.06 }   // pale gold
+  ];
+  function makeSprite(color) {
+    const s = document.createElement('canvas'); s.width = s.height = 32;
+    const g = s.getContext('2d');
+    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.25, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 32, 32);
+    return s;
+  }
+  const SPRITES = PALETTE.map(p => makeSprite(p.c));
+  function pickColor() {
+    let r = Math.random(), acc = 0;
+    for (let i = 0; i < PALETTE.length; i++) { acc += PALETTE[i].w; if (r <= acc) return i; }
+    return 0;
+  }
+
+  // ---------- background stars ----------
+  const stars = Array.from({ length: 240 }, () => ({
+    x: Math.random(), y: Math.random(),
+    r: Math.random() * 1.3 + 0.3, ph: Math.random() * Math.PI * 2, sp: 0.4 + Math.random() * 1.4
+  }));
+
+  // ---------- particles ----------
+  const N = 2600;
+  const parts = [];
+  let treeTargets = [];
+  function buildTreeTargets() {
+    treeTargets = [];
+    const turns = 7.5;
+    for (let i = 0; i < N; i++) {
+      const kind = Math.random();
+      let tx, ty, ci;
+      if (kind < 0.06) {                       // trunk
+        tx = CX + (Math.random() - 0.5) * treeH * 0.05;
+        ty = groundY - Math.random() * treeH * 0.07;
+        ci = 4;
+      } else if (kind < 0.16) {                // gold garland spiral
+        const t = Math.random();
+        const ang = t * turns * Math.PI * 2 + 0.6;
+        const rad = (1 - t) * treeH * 0.34 * (0.92 + Math.random() * 0.12);
+        tx = CX + Math.cos(ang) * rad;
+        ty = groundY - t * treeH * 0.92;
+        ci = Math.random() < 0.5 ? 4 : 5;
+      } else {                                 // foliage cone spiral
+        const t = Math.pow(Math.random(), 0.8);
+        const ang = t * turns * Math.PI * 2 + Math.random() * 0.9;
+        const rad = (1 - t) * treeH * 0.36 * (0.75 + Math.random() * 0.35);
+        tx = CX + Math.cos(ang) * rad;
+        ty = groundY - t * treeH * 0.94 + (Math.random() - 0.5) * treeH * 0.012;
+        ci = pickColor();
+      }
+      treeTargets.push({ x: tx, y: ty, ci });
+    }
+    for (let i = 0; i < parts.length; i++) {
+      parts[i].tx = treeTargets[i].x; parts[i].ty = treeTargets[i].y; parts[i].ci = treeTargets[i].ci;
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    parts.push({
+      // swirl state
+      ang: Math.random() * Math.PI * 2,
+      rad: 40 + Math.random() * Math.max(W, H) * 0.55,
+      yOff: (Math.random() - 0.5) * H * 0.7,
+      spin: (0.25 + Math.random() * 0.7) * (Math.random() < 0.85 ? 1 : -1),
+      // burst state
+      bx: 0, by: 0, bd: 60 + Math.random() * Math.max(W, H) * 0.5,
+      size: 5 + Math.random() * 13,
+      delay: Math.random() * 0.85,          // per-particle converge delay
+      tw: Math.random() * Math.PI * 2,      // twinkle phase
+      tx: 0, ty: 0, ci: pickColor()
+    });
+  }
+
+  // ---------- pointer ----------
+  const pointer = { x: -9999, y: -9999 };
+  window.addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY; });
+  window.addEventListener('pointerleave', () => { pointer.x = -9999; pointer.y = -9999; });
+
+  // ---------- timeline ----------
+  // 0.0-1.2 spark & lightning | 1.2-4.6 swirl | 4.6-9.6 converge | 9.6+ formed
+  let start = performance.now();
+  function replay() { start = performance.now(); }
+  document.getElementById('replay').addEventListener('click', e => { e.stopPropagation(); replay(); });
+  canvas.addEventListener('click', replay);
+
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+  function drawLightning(cx, cy, alpha) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let b = 0; b < 6; b++) {
+      let x = cx, y = cy;
+      const ang = (b / 6) * Math.PI * 2 + 0.4;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      const segs = 7;
+      for (let s = 1; s <= segs; s++) {
+        const d = (s / segs) * (90 + Math.random() * 130);
+        x = cx + Math.cos(ang) * d + (Math.random() - 0.5) * 26;
+        y = cy + Math.sin(ang) * d + (Math.random() - 0.5) * 26;
+        ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(196,181,253,' + (alpha * 0.85) + ')';
+      ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.strokeStyle = 'rgba(253,230,138,' + (alpha * 0.5) + ')';
+      ctx.lineWidth = 0.7; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function frame(now) {
+    const t = (now - start) / 1000;
+    // background: deep space + nebula
+    ctx.globalCompositeOperation = 'source-over';
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#05001f'); bg.addColorStop(0.55, '#0a0633'); bg.addColorStop(1, '#020010');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'screen';
+    const neb = [
+      ['rgba(109,40,217,0.20)', 0.30, 0.34, 0.55],
+      ['rgba(37,99,235,0.18)', 0.72, 0.55, 0.62],
+      ['rgba(217,119,6,0.10)', 0.55, 0.22, 0.40]
+    ];
+    for (let i = 0; i < neb.length; i++) {
+      const nx = (neb[i][1] + Math.sin(now * 0.00007 * (i + 1)) * 0.05) * W;
+      const ny = (neb[i][2] + Math.cos(now * 0.00009 * (i + 1)) * 0.05) * H;
+      const nr = neb[i][3] * Math.max(W, H);
+      const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr);
+      g.addColorStop(0, neb[i][0]); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    // stars
+    ctx.globalCompositeOperation = 'source-over';
+    for (const s of stars) {
+      const a = 0.35 + 0.65 * Math.abs(Math.sin(now * 0.001 * s.sp + s.ph));
+      ctx.globalAlpha = a * 0.9;
+      ctx.fillStyle = '#e0e7ff';
+      ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const sparkX = CX, sparkY = groundY - treeH * 0.45;
+    // lightning flash at the spark moment
+    if (t > 0.75 && t < 1.5) {
+      const la = Math.sin((t - 0.75) / 0.75 * Math.PI);
+      ctx.fillStyle = 'rgba(220,210,255,' + (la * 0.14) + ')';
+      ctx.fillRect(0, 0, W, H);
+      drawLightning(sparkX, sparkY, la);
+    }
+    // the initial spark
+    if (t < 1.6) {
+      const sa = t < 1.2 ? t / 1.2 : 1 - (t - 1.2) / 0.4;
+      const sg = ctx.createRadialGradient(sparkX, sparkY, 0, sparkX, sparkY, 60 * sa + 6);
+      sg.addColorStop(0, 'rgba(255,255,255,' + (0.95 * sa) + ')');
+      sg.addColorStop(0.35, 'rgba(253,230,138,' + (0.55 * sa) + ')');
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = sg;
+      ctx.fillRect(sparkX - 80, sparkY - 80, 160, 160);
+    }
+
+    const burst = Math.max(0, 1 - t / 1.1);                       // explosion decay
+    const convergeGlobal = smooth(4.6, 9.6, t);
+    const formed = smooth(9.2, 10.4, t);
+    const sway = Math.sin(now * 0.0006) * treeH * 0.008;
+
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of parts) {
+      // swirl position (galaxy streams)
+      p.ang += 0.0035 * p.spin * (1 - convergeGlobal * 0.75);
+      const sr = p.rad * (1 - 0.25 * smooth(1.2, 4.6, t));
+      let x = CX + Math.cos(p.ang) * sr;
+      let y = (groundY - treeH * 0.48) + p.yOff * (1 - convergeGlobal) + Math.sin(p.ang * 2) * 14;
+      // burst offset
+      const ba = Math.atan2(p.yOff, Math.cos(p.ang));
+      x += Math.cos(p.ang + p.tw) * p.bd * burst * 0.35;
+      y += Math.sin(ba) * p.bd * burst * 0.22;
+      // converge to tree
+      const m = smooth(0, 1, Math.min(1, Math.max(0, convergeGlobal * 1.6 - p.delay * 0.6)));
+      const ease = m * m * (3 - 2 * m);
+      const txp = p.tx + sway * ((p.ty - (groundY - treeH)) / treeH || 0);
+      x = x + (txp - x) * ease;
+      y = y + (p.ty - y) * ease;
+      // gentle float once formed + pointer breeze
+      if (formed > 0) {
+        y += Math.sin(now * 0.0012 + p.tw) * 1.6 * formed;
+        const dx = x - pointer.x, dy = y - pointer.y, d2 = dx * dx + dy * dy;
+        if (d2 < 13000) { const f = (1 - d2 / 13000) * 9 * formed; x += (dx / (Math.sqrt(d2) + 1)) * f; y += (dy / (Math.sqrt(d2) + 1)) * f; }
+      }
+      const twinkle = 0.55 + 0.45 * Math.sin(now * 0.003 + p.tw * 3);
+      const size = p.size * (0.5 + 0.5 * twinkle) * (1 + burst * 0.6);
+      ctx.globalAlpha = Math.min(1, (0.25 + 0.75 * Math.max(ease, smooth(0.2, 1.4, t)))) * twinkle;
+      ctx.drawImage(SPRITES[p.ci], x - size / 2, y - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
+
+    // top orb
+    const orbX = CX + sway, orbY = groundY - treeH * 0.985;
+    const pulse = 1 + Math.sin(now * 0.0022) * 0.10;
+    const orbR = treeH * 0.075 * pulse * (0.35 + 0.65 * formed);
+    if (formed > 0.02) {
+      const og = ctx.createRadialGradient(orbX, orbY, 0, orbX, orbY, orbR * 2.6);
+      og.addColorStop(0, 'rgba(255,255,255,' + (0.95 * formed) + ')');
+      og.addColorStop(0.22, 'rgba(253,230,138,' + (0.85 * formed) + ')');
+      og.addColorStop(0.55, 'rgba(251,191,36,' + (0.28 * formed) + ')');
+      og.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = og;
+      ctx.fillRect(orbX - orbR * 2.6, orbY - orbR * 2.6, orbR * 5.2, orbR * 5.2);
+      // orbiting sparkles
+      for (let i = 0; i < 10; i++) {
+        const a = now * 0.0012 + (i / 10) * Math.PI * 2;
+        const sx = orbX + Math.cos(a) * orbR * 1.7, sy = orbY + Math.sin(a) * orbR * 0.9;
+        ctx.globalAlpha = 0.75 * formed;
+        ctx.drawImage(SPRITES[5], sx - 6, sy - 6, 12, 12);
+      }
+      ctx.globalAlpha = 1;
+    }
+    // ground glow reflection
+    const gg = ctx.createRadialGradient(CX, groundY, 0, CX, groundY, treeH * 0.55);
+    gg.addColorStop(0, 'rgba(129,140,248,' + (0.13 + 0.10 * formed) + ')');
+    gg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = gg;
+    ctx.fillRect(CX - treeH * 0.55, groundY - treeH * 0.2, treeH * 1.1, treeH * 0.45);
+
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  buildTreeTargets();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
